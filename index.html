@@ -133,6 +133,14 @@ textarea{resize:vertical;min-height:84px}
 .vision::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(74,29,107,.78),rgba(122,47,143,.88));backdrop-filter:blur(6px)}
 .vision>*{position:relative}
 .vision h2{color:#fff;text-align:center;margin-bottom:18px;font-size:30px}
+.vhead{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.vhead h2{margin:0!important}
+.vtools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 14px}
+.vtools .btn{padding:8px 14px;font-size:13px}
+.vhint{text-align:center;color:rgba(255,255,255,.9);font-size:14px;margin:0 0 14px}
+.vision:fullscreen{overflow:auto;padding:40px 32px;border-radius:0}
+.vision.exp .vgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.vcard .react{margin-top:10px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
 .vcard{background:rgba(255,255,255,.96);border-radius:16px;padding:14px;transform:rotate(var(--r,0deg));box-shadow:0 10px 24px rgba(0,0,0,.25)}
 .vcard small{display:block;color:var(--plum2);font-weight:700;margin-bottom:4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
@@ -174,7 +182,7 @@ main,header{position:relative;z-index:1}
   <span id="codeChip" class="codechip hidden" title="Click to copy invite link"></span>
   <nav id="nav" class="hidden">
     <button data-v="home">Questions</button>
-    <button data-v="dash">Dashboard</button>
+    <button data-v="dash">Vision board</button>
     <button data-v="present">📺 Presenter</button>
     <button id="leaveBtn">Leave</button>
   </nav>
@@ -456,6 +464,10 @@ function noteHTML(r,q,i){
   }
 }
 let tagFilter='All';
+let visionExp=false,visionFilter='all';
+function toggleVision(){visionExp=!visionExp;if(!visionExp)visionFilter='all';renderDash()}
+function setVisionFilter(f){visionFilter=f;renderDash()}
+function visionFull(){const e=document.getElementById('vision');document.fullscreenElement?document.exitFullscreen():e.requestFullscreen?.()}
 function renderWall(){
   const el=$('#wall');if(!el)return;const q=Q[S.qid];let list=byQ(q.id);
   if(!list.length){el.innerHTML='<div class="empty">No answers yet. Be the first to share ✨</div>';return}
@@ -490,7 +502,10 @@ function renderDash(){
   const tagsLead=Q.lead.tags.map(t=>[t,byQ('lead').filter(r=>r.tag===t).length]);
   const ssc=Q.ssc.tags.map(t=>[t,byQ('ssc').filter(r=>r.tag===t).length]);
   const picks=[];
-  QS.forEach(q=>{const top=(q.react?sortTop(byQ(q.id)):sortNew(byQ(q.id))).slice(0,q.id==='word'?0:1);top.forEach(r=>picks.push({q,r}))});
+  if(visionExp){
+    QS.forEach(q=>{if(visionFilter!=='all'&&visionFilter!==q.id)return;byQ(q.id).forEach(r=>picks.push({q,r}))});
+    picks.sort((a,b)=>rcount(b.r.id)-rcount(a.r.id)||new Date(b.r.created_at)-new Date(a.r.created_at));
+  }else QS.forEach(q=>{const top=(q.react?sortTop(byQ(q.id)):sortNew(byQ(q.id))).slice(0,q.id==='word'?0:1);top.forEach(r=>picks.push({q,r}))});
   const words=wordCounts();
   $('#app').innerHTML=`
   <div class="stats">
@@ -499,8 +514,15 @@ function renderDash(){
     <div class="card stat"><b>${S.reactions.length}</b><span>claps, hearts &amp; stars</span></div>
     <div class="card stat"><b>${S.board.code}</b><span>board code</span></div>
   </div>
-  <div class="vision" style="background-image:url(${bg})"><h2>🌸 Our 2027 vision board</h2>
-    ${picks.length?`<div class="vgrid">${picks.map(({q,r},i)=>`<div class="vcard" style="--r:${(hash(r.id)%7)-3}deg"><small>${q.emoji} ${esc(q.text)}</small><p>${esc(r.body)}</p><i>${whoText(r)}</i></div>`).join('')}</div>`:'<div class="empty" style="background:rgba(255,255,255,.9)">Answers will be pinned here as they come in.</div>'}
+  <div class="vision ${visionExp?'exp':''}" id="vision" style="background-image:url(${bg})">
+    <div class="vhead"><h2>🌸 Our 2027 vision board</h2></div>
+    <p class="vhint">Tap ❤️ 👏 ✨ 🙋 on any card to cheer someone on. Updates live.</p>
+    <div class="vtools">
+      ${visionExp?`<button class="chip ${visionFilter==='all'?'on':''}" onclick="setVisionFilter('all')">All (${S.responses.length})</button>${QS.map(q=>`<button class="chip ${visionFilter===q.id?'on':''}" onclick="setVisionFilter('${q.id}')">${q.emoji} ${byQ(q.id).length}</button>`).join('')}`:''}
+      <button class="btn gold" onclick="toggleVision()">${visionExp?'⤡ Collapse':`⤢ Expand · see all ${S.responses.length} answers`}</button>
+      <button class="btn ghost" onclick="visionFull()">⛶ Full screen</button>
+    </div>
+    ${picks.length?`<div class="vgrid">${picks.map(({q,r},i)=>`<div class="vcard" style="--r:${(hash(r.id)%7)-3}deg"><small>${q.emoji} ${esc(q.text)}</small><p>${esc(r.body)}</p><i>${whoText(r)}</i>${reactBtn(r,q)}</div>`).join('')}</div>`:'<div class="empty" style="background:rgba(255,255,255,.9)">Answers will be pinned here as they come in.</div>'}
   </div>
   <div class="dgrid">
     <div class="card"><h3>🎬 2026 in a word</h3>${words.length?cloudHTML(words):'<div class="muted">Waiting for answers…</div>'}</div>
