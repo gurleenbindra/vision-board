@@ -138,7 +138,8 @@ textarea{resize:vertical;min-height:84px}
 .vtools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 14px}
 .vtools .btn{padding:8px 14px;font-size:13px}
 .vhint{text-align:center;color:rgba(255,255,255,.9);font-size:14px;margin:0 0 14px}
-.vision:fullscreen{overflow:auto;padding:40px 32px;border-radius:0}
+.vision:fullscreen{overflow-y:auto;overflow-x:hidden;padding:40px 32px;border-radius:0;height:100vh}
+.vision:fullscreen::before{position:fixed}
 .vision.exp .vgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 .vcard .react{margin-top:10px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
@@ -493,28 +494,13 @@ function themeWords(){
     r.body.toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).forEach(w=>{if(w.length>3&&!STOP.has(w))m.set(w,(m.get(w)||0)+1)})});
   return [...m.entries()].filter(e=>e[1]>1||m.size<25).sort((a,b)=>b[1]-a[1]).slice(0,30);
 }
-function renderDash(){
-  const named=new Set(S.responses.filter(r=>!r.is_anonymous).map(r=>r.author_name.toLowerCase())).size;
-  const anon=S.responses.filter(r=>r.is_anonymous).length;
-  const maxQ=Math.max(1,...QS.map(q=>byQ(q.id).length));
-  const wishes=sortTop(byQ('wand')).slice(0,5);
-  const bg=ROOMS[1].img;
-  const tagsLead=Q.lead.tags.map(t=>[t,byQ('lead').filter(r=>r.tag===t).length]);
-  const ssc=Q.ssc.tags.map(t=>[t,byQ('ssc').filter(r=>r.tag===t).length]);
+function visionInner(){
   const picks=[];
   if(visionExp){
     QS.forEach(q=>{if(visionFilter!=='all'&&visionFilter!==q.id)return;byQ(q.id).forEach(r=>picks.push({q,r}))});
     picks.sort((a,b)=>rcount(b.r.id)-rcount(a.r.id)||new Date(b.r.created_at)-new Date(a.r.created_at));
   }else QS.forEach(q=>{const top=(q.react?sortTop(byQ(q.id)):sortNew(byQ(q.id))).slice(0,q.id==='word'?0:1);top.forEach(r=>picks.push({q,r}))});
-  const words=wordCounts();
-  $('#app').innerHTML=`
-  <div class="stats">
-    <div class="card stat"><b>${S.responses.length}</b><span>responses</span></div>
-    <div class="card stat"><b>${named+anon}</b><span>voices (${named} named · ${anon} anonymous posts)</span></div>
-    <div class="card stat"><b>${S.reactions.length}</b><span>claps, hearts &amp; stars</span></div>
-    <div class="card stat"><b>${S.board.code}</b><span>board code</span></div>
-  </div>
-  <div class="vision ${visionExp?'exp':''}" id="vision" style="background-image:url(${bg})">
+  return `
     <div class="vhead"><h2>🌸 Our 2027 vision board</h2></div>
     <p class="vhint">Tap ❤️ 👏 ✨ 🙋 on any card to cheer someone on. Updates live.</p>
     <div class="vtools">
@@ -523,7 +509,31 @@ function renderDash(){
       <button class="btn ghost" onclick="visionFull()">⛶ Full screen</button>
     </div>
     ${picks.length?`<div class="vgrid">${picks.map(({q,r},i)=>`<div class="vcard" style="--r:${(hash(r.id)%7)-3}deg"><small>${q.emoji} ${esc(q.text)}</small><p>${esc(r.body)}</p><i>${whoText(r)}</i>${reactBtn(r,q)}</div>`).join('')}</div>`:'<div class="empty" style="background:rgba(255,255,255,.9)">Answers will be pinned here as they come in.</div>'}
+  `;
+}
+function renderVisionOnly(){
+  const el=document.getElementById('vision');const top=el.scrollTop;
+  el.classList.toggle('exp',visionExp);el.innerHTML=visionInner();el.scrollTop=top;
+}
+function renderDash(){
+  const fs=document.fullscreenElement;
+  if(fs&&fs.id==='vision'&&document.body.contains(fs))return renderVisionOnly(); // keeps full screen alive
+  const named=new Set(S.responses.filter(r=>!r.is_anonymous).map(r=>r.author_name.toLowerCase())).size;
+  const anon=S.responses.filter(r=>r.is_anonymous).length;
+  const maxQ=Math.max(1,...QS.map(q=>byQ(q.id).length));
+  const wishes=sortTop(byQ('wand')).slice(0,5);
+  const bg=ROOMS[1].img;
+  const tagsLead=Q.lead.tags.map(t=>[t,byQ('lead').filter(r=>r.tag===t).length]);
+  const ssc=Q.ssc.tags.map(t=>[t,byQ('ssc').filter(r=>r.tag===t).length]);
+  const words=wordCounts();
+  $('#app').innerHTML=`
+  <div class="stats">
+    <div class="card stat"><b>${S.responses.length}</b><span>responses</span></div>
+    <div class="card stat"><b>${named+anon}</b><span>voices (${named} named · ${anon} anonymous posts)</span></div>
+    <div class="card stat"><b>${S.reactions.length}</b><span>claps, hearts &amp; stars</span></div>
+    <div class="card stat"><b>${S.board.code}</b><span>board code</span></div>
   </div>
+  <div class="vision ${visionExp?'exp':''}" id="vision" style="background-image:url(${bg})">${visionInner()}</div>
   <div class="dgrid">
     <div class="card"><h3>🎬 2026 in a word</h3>${words.length?cloudHTML(words):'<div class="muted">Waiting for answers…</div>'}</div>
     <div class="card"><h3>✨ Themes across all answers</h3>${themeWords().length?cloudHTML(themeWords()):'<div class="muted">Waiting for answers…</div>'}</div>
@@ -568,6 +578,7 @@ $('#leaveBtn').onclick=leave;
 $('#codeChip').onclick=()=>{const u=location.origin+location.pathname+'?code='+S.board.code;navigator.clipboard?.writeText(u);toast('Invite link copied')};
 document.addEventListener('keydown',e=>{if(S.view==='present'){if(e.key==='ArrowRight')pNav(1);if(e.key==='ArrowLeft')pNav(-1);if(e.key==='Escape'&&!document.fullscreenElement)go('dash')}});
 if(!LIVE)$('#demoBar').classList.remove('hidden');
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&S.view==='dash')renderDash()});
 for(let i=0;i<8;i++){const p=document.createElement('div');p.className='petal';p.textContent=['🌸','🌺','🪻','💜'][i%4];
   p.style.left=(i*13+3)+'%';p.style.animationDelay=(-i*2)+'s';p.style.animationDuration=(12+i*2)+'s';document.body.appendChild(p)}
 (async()=>{
